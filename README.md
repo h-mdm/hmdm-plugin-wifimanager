@@ -25,6 +25,7 @@ The JSON configuration has the following format:
     {
         "allAllowed": <boolean, determines if all networks are allowed, defaults to true>,
         "freeAllowed": <boolean, works only if allAllowed is false, determines if non-protected networks are allowed, defaults to false>,
+        "enableMac": <boolean, Android 13+: try to use the real device MAC address instead of a randomized one, defaults to false>,
         "allowed": [
             {
                 "ssid": "<SSID of the allowed network, required>",
@@ -36,6 +37,8 @@ The JSON configuration has the following format:
     }
 
 You can setup the policy of WiFi connection by specifying the allowed networks (by default all networks are allowed). If you specify the network password, the user doesn't need to enter the password manually to connect, the network connection will be automatically established.
+
+Android 13+ permits disabling MAC randomization only to the device owner app itself, so `enableMac` may have no effect even if the WiFi manager shares the user ID with the MDM agent. In this case, the network is added with the default MAC randomization mode.
 
 Sample configuration setting up automatic configuration of a specified WiFi network:
 

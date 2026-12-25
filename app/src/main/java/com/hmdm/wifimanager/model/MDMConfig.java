@@ -37,7 +37,8 @@ public class MDMConfig {
      */
     public boolean freeAllowed;
     /**
-     * Disable MAC ramdomization (Android 13+)
+     * true - try to disable MAC randomization (Android 13+). If Android doesn't permit it,
+     * the network is added with the default MAC randomization mode.
      */
     public boolean enableMac;
     /**
@@ -48,7 +49,7 @@ public class MDMConfig {
     public MDMConfig() {
         allAllowed = true;
         freeAllowed = true;
-        enableMac = true;
+        enableMac = false;
         allowed = new ArrayList<>();
     }
 }
