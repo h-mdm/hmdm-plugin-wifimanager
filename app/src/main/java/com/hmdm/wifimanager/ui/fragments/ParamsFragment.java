@@ -248,6 +248,8 @@ public class ParamsFragment extends Fragment implements IParamsView, View.OnClic
                             ssid, getString(R.string.error), supplicantError);
                 }
             }
+            else
+                error = String.format(Locale.getDefault(), "%s %s", getString(R.string.failed_connect_to), ssid);
         }
         else {
             if (supplicantError != -1) {

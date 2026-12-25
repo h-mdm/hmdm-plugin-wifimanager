@@ -73,6 +73,11 @@ import java.util.Map;
 public class Presenter {
     private final static String TAG = "HeadwindWiFi";
     /**
+     * Values of WifiConfiguration.RANDOMIZATION_* (not available in the SDK we're targeting)
+     */
+    private static final int MAC_RANDOMIZATION_NONE = 0;
+    private static final int MAC_RANDOMIZATION_AUTO = 3;
+    /**
      * Interval between scans.
      */
     private static int SCAN_DELAY = 5 * 1000;
@@ -643,22 +648,54 @@ public class Presenter {
         return -1;
     }
 
-    private void setupSecurity(String capabilities, WifiConfiguration config, String preSharedKey) {
-        if (Build.VERSION.SDK_INT >= 33 &&  lastConfig != null) {
-            // Use reflection because we're targeting an old SDK version
-            try {
-                Method method = WifiConfiguration.class.getMethod(
-                        "setMacRandomizationSetting",
-                        int.class
-                );
+    /**
+     * Set the MAC randomization mode (Android 13+).
+     * @return true if the mode has been set
+     */
+    private boolean setMacRandomization(WifiConfiguration config, int value) {
+        if (Build.VERSION.SDK_INT < 33) {
+            return false;
+        }
+        // Use reflection because we're targeting an old SDK version
+        try {
+            Method method = WifiConfiguration.class.getMethod(
+                    "setMacRandomizationSetting",
+                    int.class
+            );
+            method.invoke(config, value);
+            return true;
+        } catch (NoSuchMethodException |
+                 IllegalAccessException |
+                 InvocationTargetException e) {
+            Log.e(TAG, "Failed to set MAC randomization", e);
+            return false;
+        }
+    }
 
-                int value = lastConfig.enableMac ? 0 : 3;
-                method.invoke(config, value);
-            } catch (NoSuchMethodException |
-                     IllegalAccessException |
-                     InvocationTargetException e) {
-                Log.e(TAG, "Failed to set MAC randomization", e);
-            }
+    /**
+     * Save a new network.
+     * Android rejects the whole network if the app is not permitted to change the MAC randomization
+     * mode. The permission is granted to the device owner package only, a shared user ID is not
+     * sufficient. In this case, save the network with the default MAC randomization mode.
+     * @return network ID or -1 on failure
+     */
+    private int addNetwork(WifiConfiguration config) {
+        int id = wifiManager.addNetwork(config);
+        if (id == -1 && lastConfig != null && lastConfig.enableMac
+                && setMacRandomization(config, MAC_RANDOMIZATION_AUTO)) {
+            Log.w(TAG, "Failed to add network " + config.SSID
+                    + " with MAC randomization disabled, retrying with the default mode");
+            id = wifiManager.addNetwork(config);
+        }
+        if (id == -1) {
+            Log.e(TAG, "Failed to add network " + config.SSID);
+        }
+        return id;
+    }
+
+    private void setupSecurity(String capabilities, WifiConfiguration config, String preSharedKey) {
+        if (lastConfig != null && lastConfig.enableMac) {
+            setMacRandomization(config, MAC_RANDOMIZATION_NONE);
         }
         if (!TextUtils.isEmpty(capabilities) && config != null) {
             boolean isWPA = capabilities.contains("WPA") || capabilities.contains("WPA2") || capabilities.contains("WPA3");
@@ -745,7 +782,7 @@ public class Presenter {
                             }
                             config.hiddenSSID = network.isHidden();
                             setupSecurity(network.getCapabilities(), config, item.password);
-                            id = wifiManager.addNetwork(config);
+                            id = addNetwork(config);
                         } else {
                             id = config.networkId;
                         }
@@ -784,7 +821,7 @@ public class Presenter {
 
                             setupSecurity(network.getCapabilities(), config, item.password);
 
-                            id = wifiManager.addNetwork(config);
+                            id = addNetwork(config);
                         }
                     }
                 }
@@ -986,7 +1023,7 @@ public class Presenter {
         return false;
     }
 
-    private boolean connectWifi(WiFiItem network, String password) {
+    private void connectWifi(WiFiItem network, String password) {
         // Search in saved networks
         WifiConfiguration config = searchConfigured(network.getSSID());
 
@@ -997,7 +1034,7 @@ public class Presenter {
             config.SSID = "\"" + network.getSSID() + "\"";
             config.hiddenSSID = network.isHidden();
             setupSecurity(network.getCapabilities(), config, password);
-            id = wifiManager.addNetwork(config);
+            id = addNetwork(config);
         } else {
             id = config.networkId;
         }
@@ -1017,9 +1054,11 @@ public class Presenter {
             } else {
                 wifiManager.reassociate();
             }
+        } else if (iParamsView != null) {
+            iParamsView.onConnectionError(-1, network.getSSID());
+            // Unlock the "Connect" button
+            iParamsView.onParamsResults(lastScanSSIDMap, connectionInfo, connectedState);
         }
-
-        return true;
     }
 
     public Map<String, WiFiItem> getLastScanSSIDMap() {
